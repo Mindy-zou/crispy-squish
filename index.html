@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>脆皮捏捏</title>
+<link rel="icon" href="data:,">
+<style>
+  /* ================= 主题变量：想换配色，改这里 ================= */
+  :root {
+    --ink: #6b4a3a;                  /* 主文字 */
+    --ink-soft: #a98674;             /* 次要文字 */
+    --card: rgba(255, 255, 255, .82);/* 卡片底色 */
+    --pink: #ff9db5;                 /* 主按钮 */
+    --pink-deep: #f27c9c;            /* 主按钮深色 */
+    --butter: #ffd27a;               /* 脆度条初始颜色 */
+    --shadow: 0 8px 22px rgba(205, 140, 110, .2);
+    --font: "Yuanti SC", "YouYuan", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    font-family: var(--font);
+    color: var(--ink);
+    /* 柔和的三层渐变背景 */
+    background:
+      radial-gradient(circle at 18% 12%, #fffbe6 0, transparent 42%),
+      radial-gradient(circle at 88% 85%, #e2f5ff 0, transparent 42%),
+      linear-gradient(160deg, #fff4e6, #ffe4ec);
+    overflow: hidden;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  /* 背景上的小圆点 */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(255, 170, 150, .35) 2px, transparent 2.5px);
+    background-size: 34px 34px;
+  }
+
+  /* ---------- 整体布局：标题 / 数据 / 舞台 / 底栏 ---------- */
+  .app {
+    position: relative; max-width: 560px; height: 100vh; height: 100dvh; margin: 0 auto;
+    padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  header { text-align: center; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: 4px; color: #8a5a44; text-shadow: 0 3px 0 #fff; }
+  h1 span { display: inline-block; animation: bob 2.4s ease-in-out infinite; }
+  h1 span:nth-child(2) { animation-delay: .15s; }
+  h1 span:nth-child(3) { animation-delay: .3s; }
+  h1 span:nth-child(4) { animation-delay: .45s; }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0) rotate(-2deg); }
+    50% { transform: translateY(-5px) rotate(2deg); }
+  }
+  .sub { margin: 2px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+  /* ---------- 数据卡片 ---------- */
+  .hud { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card {
+    background: var(--card); border-radius: 20px; padding: 8px 14px;
+    box-shadow: var(--shadow); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .card .label { font-size: 13px; color: var(--ink-soft); }
+  .card strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+  .card.crisp { grid-column: 1 / -1; gap: 10px; }
+  .meter { flex: 1; height: 14px; border-radius: 999px; background: #f7e6d8; overflow: hidden; }
+  /* 脆度条：宽度用带回弹的缓动，数值变化时会有“弹一下”的感觉 */
+  .meter i {
+    display: block; height: 100%; width: 0; border-radius: 999px; background: var(--butter);
+    transition: width .28s cubic-bezier(.34, 1.56, .64, 1), background-color .3s;
+  }
+  .card.crisp b { min-width: 34px; text-align: right; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .card.crisp.danger { animation: shiver .25s linear infinite; }
+  @keyframes shiver {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-1.5px) rotate(-.4deg); }
+    75% { transform: translateX(1.5px) rotate(.4deg); }
+  }
+
+  /* ---------- 舞台：捏捏所在的画布 ---------- */
+  .stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+  .hint {
+    position: absolute; left: 0; right: 0; bottom: 6px; text-align: center;
+    font-size: 14px; color: var(--ink-soft); pointer-events: none;
+    transition: opacity .5s; animation: pulse 1.8s ease-in-out infinite;
+  }
+  .hint.gone { opacity: 0; }
+  @keyframes pulse { 50% { transform: scale(1.06); } }
+
+  /* ---------- 底栏：造型切换 + 声音开关 ---------- */
+  .bar { display: flex; gap: 10px; align-items: center; }
+  .skins { flex: 1; display: flex; gap: 8px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  .skins button {
+    flex: 1; padding: 10px 0; border-radius: 999px; background: var(--card); box-shadow: var(--shadow);
+    font-size: 14px; transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), background-color .2s;
+  }
+  .skins button.on { background: #ffe1a8; }
+  .skins button:active { transform: scale(.92); }
+  .icon {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--card); box-shadow: var(--shadow);
+    font-size: 18px; transition: transform .18s;
+  }
+  .icon:active { transform: scale(.9); }
+  button:focus-visible { outline: 3px solid #ffb86b; outline-offset: 2px; }
+
+  /* ---------- 结算弹窗 ---------- */
+  .overlay {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 20px;
+    background: rgba(255, 241, 230, .6); backdrop-filter: blur(5px);
+    opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s;
+  }
+  .overlay.show { opacity: 1; visibility: visible; }
+  .panel {
+    width: min(340px, 100%); padding: 26px 24px 24px; text-align: center;
+    background: #fff; border-radius: 30px; box-shadow: 0 18px 50px rgba(205, 120, 110, .35);
+    transform: scale(.7); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .overlay.show .panel { transform: scale(1); }
+  .pop {
+    font-size: 44px; font-weight: 800; letter-spacing: 4px; color: var(--pink-deep);
+    animation: wiggle .5s ease-in-out infinite alternate;
+  }
+  @keyframes wiggle { from { transform: rotate(-4deg); } to { transform: rotate(4deg) scale(1.06); } }
+  .panel .sub { font-size: 15px; margin: 4px 0 16px; }
+  .result { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .result div { background: #fff5ea; border-radius: 18px; padding: 10px 6px; }
+  .result span { display: block; font-size: 13px; color: var(--ink-soft); }
+  .result strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+  .record { margin: 0 0 12px; color: #f08a3c; font-weight: 700; animation: pulse 1s ease-in-out infinite; }
+  .record[hidden] { display: none; }
+  #restart {
+    width: 100%; padding: 14px; border-radius: 999px; font-size: 18px; font-weight: 700; color: #fff;
+    background: linear-gradient(180deg, var(--pink), var(--pink-deep));
+    box-shadow: 0 6px 0 #d95f82, 0 12px 20px rgba(242, 124, 156, .35);
+    transition: transform .12s, box-shadow .12s;
+  }
+  #restart:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #d95f82, 0 6px 12px rgba(242, 124, 156, .3);
+  }
+
+  /* 矮屏幕（小手机横屏）时收紧一点 */
+  @media (max-height: 620px) {
+    h1 { font-size: 24px; }
+    header .sub { display: none; }
+    .app { padding: 8px 12px 10px; gap: 6px; }
+  }
+  /* 尊重“减少动态效果”的系统设置 */
+  @media (prefers-reduced-motion: reduce) {
+    h1 span, .pop, .record, .hint, .card.crisp.danger { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><span>脆</span><span>皮</span><span>捏</span><span>捏</span></h1>
+    <p class="sub">捏一捏，咔嚓一下～</p>
+  </header>
+
+  <!-- 数据区：得分 / 最高分 / 脆度条 -->
+  <section class="hud">
+    <div class="card"><span class="label">得分</span><strong id="score">0</strong></div>
+    <div class="card"><span class="label">最高分</span><strong id="best">0</strong></div>
+    <div class="card crisp" id="crispCard">
+      <span class="label">脆度值</span>
+      <div class="meter"><i id="crispFill"></i></div>
+      <b id="crispText">0</b>
+    </div>
+  </section>
+
+  <!-- 舞台：捏捏画在 canvas 上 -->
+  <main class="stage">
+    <canvas id="stage" aria-label="脆皮捏捏"></canvas>
+    <div class="hint" id="hint">点击 · 长按 · 拖动，捏一捏</div>
+  </main>
+
+  <footer class="bar">
+    <div class="skins" id="skins">
+      <button type="button" data-skin="bread" class="on">🍞 面包</button>
+      <button type="button" data-skin="dango">🍡 团子</button>
+      <button type="button" data-skin="cookie">🍪 饼干</button>
+    </div>
+    <button type="button" class="icon" id="mute" aria-label="声音开关">🔊</button>
+  </footer>
+</div>
+
+<!-- 碎裂后的结算弹窗 -->
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="popText">
+  <div class="panel">
+    <div class="pop" id="popText">咔嚓！</div>
+    <p class="sub">捏捏碎掉啦～</p>
+    <div class="result">
+      <div><span>本次得分</span><strong id="finalScore">0</strong></div>
+      <div><span>最高得分</span><strong id="finalBest">0</strong></div>
+    </div>
+    <p class="record" id="record" hidden>🎉 新纪录！</p>
+    <button type="button" id="restart">再捏一个</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ==========================================================
+ * 1. 可调参数：想改手感、难度、节奏，改这里就够了
+ * ========================================================== */
+const CONFIG = {
+  crispPerSqueeze: 4,     // 每次捏压增加的脆度（到 100 就碎）
+  longPressInterval: 0.3, // 长按时，每隔多少秒算一次捏压
+  dragStep: 46,           // 拖动时，每移动多少像素算一次捏压
+  comboWindow: 1.2,       // 连击时间窗（秒）：两次捏压间隔小于它就算连击
+  comboEvery: 6,          // 每连击多少次，倍率 +1
+  comboMax: 3,            // 连击倍率上限
+  points: 32,             // 软体轮廓的采样点数
+  stiffness: 150,         // 回弹强度：越大越“硬”
+  damping: 7,             // 阻尼：越小抖得越久
+  neighbor: 60,           // 相邻轮廓点的联动（让变形更平滑）
+  pressure: 60,           // 体积保持：被压扁时向四周鼓出
+  dentDepth: 0.55,        // 按压凹陷深度（相对半径）
+  dentRadius: 0.65,       // 按压影响范围（相对半径）
+  maxDrag: 0.75,          // 拖动时身体最多被拉走多远（相对半径）
+  gravity: 1500,          // 碎片受到的重力
+  resultDelay: 1300,      // 碎裂后多久弹出结算（毫秒）
+  bestKey: 'crispy-squishy-best', // 最高分在 localStorage 里的键名
+};
+
+/* ==========================================================
+ * 2. 小工具
+ * ========================================================== */
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// 带一点过冲的缓动，用在出场动画上
+const easeOutBack = t => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+
+/* ==========================================================
+ * 3. 音效：全部用 Web Audio 现场合成，不需要任何音频文件
+ * ========================================================== */
+const Sound = (() => {
+  let ac = null, master = null, noiseBuf = null, muted = false;
+
+  // 浏览器要求先有用户操作才能出声，所以第一次点击时才真正创建
+  function ensure() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return true; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = muted ? 0 : 0.9;
+    master.connect(ac.destination);
+    // 1 秒白噪声，供各种“脆”的声音复用
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return true;
+  }
+
+  // 一个音高会滑动的短音：软软的“噗”
+  function tone(f0, f1, dur, type, vol, delay = 0) {
+    const t = ac.currentTime + delay;
+    const osc = ac.createOscillator(), gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(master);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+
+  // 一小段滤波噪声：脆响、碎裂声都靠它
+  function noise(dur, freq, q, vol, type, delay = 0) {
+    const t = ac.currentTime + delay;
+    const src = ac.createBufferSource(), filter = ac.createBiquadFilter(), gain = ac.createGain();
+    src.buffer = noiseBuf; src.loop = true;
+    src.playbackRate.value = rand(0.8, 1.3);
+    filter.type = type; filter.frequency.value = freq; filter.Q.value = q;
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter).connect(gain).connect(master);
+    src.start(t, rand(0, 0.5)); src.stop(t + dur + 0.02);
+  }
+
+  return {
+    unlock: ensure,
+    setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.9; },
+
+    // 捏压：软音 + 一点脆响；脆度越高，音越高、越脆
+    squish(crisp) {
+      if (!ensure()) return;
+      const p = crisp / 100, r = rand(0.94, 1.06);
+      tone((300 + p * 260) * r, (150 + p * 90) * r, 0.16, 'sine', 0.32);
+      tone((600 + p * 500) * r, (300 + p * 200) * r, 0.07, 'triangle', 0.1);
+      noise(0.05 + p * 0.08, 1800 + p * 3200, 1.2, 0.05 + p * 0.3, 'bandpass');
+    },
+    // 松手回弹：轻轻“啵”一声
+    boing() {
+      if (!ensure()) return;
+      tone(260, 520, 0.12, 'sine', 0.16);
+    },
+    // 裂开一道新裂纹
+    crack() {
+      if (!ensure()) return;
+      for (let i = 0; i < 3; i++) noise(rand(0.03, 0.06), rand(2500, 5500), 3, 0.35, 'highpass', i * 0.045 + rand(0, 0.02));
+    },
+    // 碎裂：“咔嚓”
+    shatter() {
+      if (!ensure()) return;
+      noise(0.35, 2600, 0.7, 0.9, 'bandpass');            // 主体的“咔”
+      noise(0.5, 5200, 0.8, 0.5, 'highpass', 0.02);       // 高频的“嚓”
+      tone(170, 45, 0.3, 'sine', 0.6);                    // 低频的“咚”
+      for (let i = 0; i < 9; i++)                         // 零碎的碎屑声
+        noise(rand(0.03, 0.08), rand(3000, 7000), 4, 0.3, 'bandpass', rand(0.08, 0.58));
+    },
+    // 按钮
+    click() {
+      if (!ensure()) return;
+      tone(660, 880, 0.08, 'triangle', 0.15);
+    },
+  };
+})();
+
+/* ==========================================================
+ * 4. 游戏状态、页面元素、造型配色
+ * ========================================================== */
+const $ = id => document.getElementById(id);
+const canvas = $('stage'), ctx = canvas.getContext('2d');
+// 离屏画布：碎裂瞬间给捏捏拍张“遗照”，碎片带着它飞出去
+const snapshot = document.createElement('canvas'), snapCtx = snapshot.getContext('2d');
+const ui = {
+  score: $('score'), best: $('best'), crispFill: $('crispFill'), crispText: $('crispText'), crispCard: $('crispCard'),
+  hint: $('hint'), overlay: $('overlay'), finalScore: $('finalScore'), finalBest: $('finalBest'), record: $('record'),
+  mute: $('mute'), skins: $('skins'), restart: $('restart'),
+};
+const FONT = '"Yuanti SC","YouYuan","PingFang SC","Microsoft YaHei",sans-serif';
+
+function loadBest() {
+  try { return Number(localStorage.getItem(CONFIG.bestKey)) || 0; } catch (e) { return 0; }
+}
+function saveBest(v) {
+  try { localStorage.setItem(CONFIG.bestKey, String(v)); } catch (e) { /* 隐私模式下存不了，忽略 */ }
+}
+
+const state = {
+  phase: 'playing',     // playing：可以捏；broken：已碎裂
+  score: 0, best: loadBest(), crisp: 0,
+  combo: 0, comboTimer: 0,
+  skin: 'bread',        // 当前造型：bread / dango / cookie
+  time: 0,              // 运行时间，驱动呼吸动画
+  spawn: 0,             // 出场动画进度 0→1
+  shake: 0, flash: 0,   // 碎裂时的震屏和闪白
+  blink: 0, nextBlink: 2,
+  isNewRecord: false,
+};
+
+// 三种造型。a / top / bot 是横向、上半、下半的半径比例，n 越大越“方”
+const SKINS = {
+  bread:  { a: 1.14, top: 0.96, bot: 0.74, n: 2.6, light: '#ffe2a0', dark: '#f2a65a', line: '#c97a3a', inner: '#fff3d2' },
+  dango:  { a: 1.0,  top: 0.98, bot: 0.92, n: 2.0, light: '#fffaf3', dark: '#ffe1d2', line: '#e3ab93', inner: '#ffffff' },
+  cookie: { a: 1.06, top: 1.0,  bot: 1.0,  n: 2.3, light: '#f0cd9a', dark: '#d79c5c', line: '#a66a30', inner: '#f8e2b8' },
+};
+
+/* ==========================================================
+ * 5. 软体：捏捏的身体是一圈带弹簧的轮廓点
+ * ========================================================== */
+const body = {
+  cx: 0, cy: 0, R: 100,                     // 中心与半径
+  offX: 0, offY: 0, offVX: 0, offVY: 0,     // 整体被拖走的偏移
+  press: 0, pressV: 0,                      // 整体受压程度（弹簧量）
+  pts: [],                                  // 轮廓点当前状态 {x, y, vx, vy}
+  rest: [],                                 // 静止轮廓（相对中心，半径为 1）
+  targets: [],                              // 每帧算出的目标位置
+  area0: 1,                                 // 静止轮廓的面积
+};
+const pointers = new Map();                 // 正在按着的手指 / 鼠标
+let W = 0, H = 0, dpr = 1;                  // 画布尺寸与像素比
+const T0 = { x: 0, y: 0 }, T1 = { x: 0, y: 0 }, T2 = { x: 0, y: 0 }; // 复用的临时点
+
+// 按当前造型生成静止轮廓（超椭圆），上下两半可以不一样高
+function buildRest() {
+  const s = SKINS[state.skin], N = CONFIG.points;
+  body.rest.length = 0;
+  for (let i = 0; i < N; i++) {
+    const a = -Math.PI + i * TAU / N;
+    const b = Math.sin(a) < 0 ? s.top : s.bot;
+    const c = Math.abs(Math.cos(a) / s.a), d = Math.abs(Math.sin(a) / b);
+    const r = Math.pow(Math.pow(c, s.n) + Math.pow(d, s.n), -1 / s.n);
+    body.rest.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+  }
+  body.area0 = polyArea(body.rest.map(p => [p.x, p.y]));
+}
+
+// 把“静止形状里的归一化坐标”映射到当前变形后的位置。
+// 做法：找到这个点落在哪两个轮廓点之间，用重心坐标插值。
+function mapPoint(nx, ny, out) {
+  const N = CONFIG.points, step = TAU / N;
+  const i = ((Math.floor((Math.atan2(ny, nx) + Math.PI) / step) % N) + N) % N, j = (i + 1) % N;
+  const a = body.rest[i], b = body.rest[j], pa = body.pts[i], pb = body.pts[j];
+  const det = a.x * b.y - b.x * a.y;
+  const u = (nx * b.y - b.x * ny) / det, v = (a.x * ny - nx * a.y) / det;
+  const cx = body.cx + body.offX, cy = body.cy + body.offY;
+  out.x = cx + u * (pa.x - cx) + v * (pb.x - cx);
+  out.y = cy + u * (pa.y - cy) + v * (pb.y - cy);
+  return out;
+}
+
+// 反过来：屏幕坐标 → 归一化坐标。返回 {x, y, u, v}，u、v 可用来判断是否点在身体上
+function toNormalized(x, y) {
+  const N = CONFIG.points, step = TAU / N;
+  const cx = body.cx + body.offX, cy = body.cy + body.offY;
+  const i = ((Math.floor((Math.atan2(y - cy, x - cx) + Math.PI) / step) % N) + N) % N, j = (i + 1) % N;
+  const a = body.rest[i], b = body.rest[j], pa = body.pts[i], pb = body.pts[j];
+  const ax = pa.x - cx, ay = pa.y - cy, bx = pb.x - cx, by = pb.y - cy;
+  const det = ax * by - bx * ay || 1e-6;
+  let u = ((x - cx) * by - bx * (y - cy)) / det, v = (ax * (y - cy) - (x - cx) * ay) / det;
+  const inside = u >= -0.1 && v >= -0.1 && u + v <= 1.1;
+  if (u + v > 1) { u /= u + v; v /= u + v; }       // 稍微超出边界时，收回到轮廓上
+  return { x: u * a.x + v * b.x, y: u * a.y + v * b.y, inside };
+}
+const hitTest = (x, y) => toNormalized(x, y).inside;
+
+// 每帧更新身体
+function updateBody(dt) {
+  const N = CONFIG.points, R = body.R, T = body.targets;
+  const hard = 1 + state.crisp / 100 * 1.3;                 // 越脆越硬
+  const k = CONFIG.stiffness * hard, dmp = CONFIG.damping * (1 + state.crisp / 100 * 0.8);
+  const breath = 1 + Math.sin(state.time * 2.2) * 0.012;    // 呼吸感
+  const grow = easeOutBack(state.spawn);                    // 出场动画
+  const sx = (1 + 0.10 * body.press) * breath * grow;       // 压扁时横向变宽
+  const sy = (1 - 0.14 * body.press) / breath * grow;       // 压扁时纵向变矮
+  const rot = clamp(body.offX / R * 0.6, -0.45, 0.45);      // 被横向拖动时身体跟着歪一点
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+
+  // 整体偏移：手指拖着走，松手后靠弹簧弹回去
+  let tx = 0, ty = 0;
+  pointers.forEach(p => { tx += p.dx; ty += p.dy; });
+  if (pointers.size) { tx *= 0.45 / pointers.size; ty *= 0.45 / pointers.size; }
+  body.offVX += ((tx - body.offX) * 140 - body.offVX * 10) * dt;
+  body.offVY += ((ty - body.offY) * 140 - body.offVY * 10) * dt;
+  body.offX += body.offVX * dt; body.offY += body.offVY * dt;
+
+  // 整体受压：按下时冲向 1，松手后带着过冲弹回 0
+  body.pressV += (((pointers.size ? 1 : 0) - body.press) * 220 - body.pressV * 14) * dt;
+  body.press = clamp(body.press + body.pressV * dt, -0.35, 1.35);
+
+  const cx = body.cx + body.offX, cy = body.cy + body.offY;
+
+  // 1) 算出每个轮廓点此刻的“目标位置”
+  for (let i = 0; i < N; i++) {
+    const r = body.rest[i];
+    const rx = (r.x * cr - r.y * sr) * R * sx, ry = (r.x * sr + r.y * cr) * R * sy;
+    let gx = cx + rx, gy = cy + ry;
+    pointers.forEach(p => {
+      const px = body.cx + p.dx, py = body.cy + p.dy;       // 手指当前位置
+      let f = clamp(1 - Math.hypot(gx - px, gy - py) / (R * CONFIG.dentRadius), 0, 1);
+      f = f * f * (3 - 2 * f);                             // 平滑一下影响范围
+      if (f <= 0) return;
+      const len = Math.hypot(rx, ry) || 1, depth = R * CONFIG.dentDepth * f;
+      gx -= rx / len * depth; gy -= ry / len * depth;      // 凹陷：朝身体中心推
+      gx += p.dx * 0.55 * f; gy += p.dy * 0.55 * f;        // 拖拽：附近的点跟着手指走
+    });
+    T[i].x = gx; T[i].y = gy;
+  }
+
+  // 2) 受力：回弹 + 阻尼 + 邻点联动 + 体积保持
+  let area = 0;
+  for (let i = 0; i < N; i++) { const p = body.pts[i], q = body.pts[(i + 1) % N]; area += p.x * q.y - q.x * p.y; }
+  area = Math.abs(area) / 2;
+  const area0 = body.area0 * R * R * sx * sy;
+  const push = area0 > 1 ? CONFIG.pressure * clamp((area0 - area) / area0, -0.5, 0.5) * R : 0;   // 出场动画刚开始时面积为 0，跳过
+  const h = dt / 2;                                        // 分两小步积分，更稳定
+  for (let step = 0; step < 2; step++) {
+    for (let i = 0; i < N; i++) {
+      const p = body.pts[i], a = body.pts[(i + N - 1) % N], b = body.pts[(i + 1) % N], t = T[i];
+      const ux = p.x - t.x, uy = p.y - t.y;                // 偏离目标的位移
+      const nx = (a.x + b.x) / 2 - p.x, ny = (a.y + b.y) / 2 - p.y;
+      const ox = p.x - cx, oy = p.y - cy, ol = Math.hypot(ox, oy) || 1;
+      p.vx += (-k * ux - dmp * p.vx + CONFIG.neighbor * nx + push * ox / ol) * h;
+      p.vy += (-k * uy - dmp * p.vy + CONFIG.neighbor * ny + push * oy / ol) * h;
+      p.x += p.vx * h; p.y += p.vy * h;
+    }
+  }
+}
+
+// 捏下去的瞬间给一个冲量，让变形更“有劲”
+function kick(x, y) {
+  const R = body.R, cx = body.cx + body.offX, cy = body.cy + body.offY;
+  body.pressV += 7;
+  for (const p of body.pts) {
+    const dx = cx - p.x, dy = cy - p.y, len = Math.hypot(dx, dy) || 1;
+    const f = clamp(1 - Math.hypot(p.x - x, p.y - y) / (R * CONFIG.dentRadius), 0, 1);
+    p.vx += dx / len * 420 * f; p.vy += dy / len * 420 * f;
+  }
+}
+
+/* ==========================================================
+ * 6. 绘制：阴影、身体、造型细节、裂纹、表情
+ * ========================================================== */
+// 在以 (nx, ny) 为原点的局部坐标系里画东西：1 个单位 = 1 个半径长度，
+// 并且会跟着身体一起被挤压、拉伸
+function local(c, nx, ny, fn) {
+  const e = 0.06;
+  const a = mapPoint(nx, ny, T0), b = mapPoint(nx + e, ny, T1), d = mapPoint(nx, ny + e, T2);
+  c.save();
+  c.transform((b.x - a.x) / e, (b.y - a.y) / e, (d.x - a.x) / e, (d.y - a.y) / e, a.x, a.y);
+  fn();
+  c.restore();
+}
+
+// 用二次曲线把轮廓点连成圆润的闭合曲线
+function tracePath(c) {
+  const n = body.pts.length;
+  c.beginPath();
+  c.moveTo((body.pts[n - 1].x + body.pts[0].x) / 2, (body.pts[n - 1].y + body.pts[0].y) / 2);
+  for (let i = 0; i < n; i++) {
+    const p = body.pts[i], q = body.pts[(i + 1) % n];
+    c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+  }
+  c.closePath();
+}
+
+function drawShadow(c) {
+  const s = SKINS[state.skin], R = Math.max(0, body.R * easeOutBack(state.spawn));
+  c.fillStyle = 'rgba(170, 110, 80, .18)';
+  c.beginPath();
+  c.ellipse(body.cx + body.offX, body.cy + body.offY + R * (s.bot + 0.1), R * 0.92 * (1 + 0.1 * body.press), R * 0.12, 0, 0, TAU);
+  c.fill();
+}
+
+// 画整个捏捏。mood 是表情：happy / squeeze / worry / dizzy
+function drawSquishy(c, mood) {
+  const s = SKINS[state.skin], R = body.R;
+  const cx = body.cx + body.offX, cy = body.cy + body.offY;
+
+  // 身体：径向渐变填充
+  tracePath(c);
+  const g = c.createRadialGradient(cx - R * 0.3, cy - R * 0.45, R * 0.1, cx, cy, R * 1.3);
+  g.addColorStop(0, s.light); g.addColorStop(1, s.dark);
+  c.fillStyle = g; c.fill();
+
+  // 造型细节、裂纹、高光都要裁在身体里面
+  c.save(); c.clip();
+  drawSkinDetail(c);
+  drawCracks(c);
+  local(c, -0.42, -0.5, () => {                 // 左上角的高光
+    c.fillStyle = 'rgba(255, 255, 255, .45)';
+    c.beginPath(); c.ellipse(0, 0, 0.2, 0.1, -0.6, 0, TAU); c.fill();
+  });
+  c.restore();
+
+  // 描边
+  tracePath(c);
+  c.lineWidth = Math.max(3, R * 0.045); c.strokeStyle = s.line; c.lineJoin = 'round'; c.stroke();
+
+  drawFace(c, mood);
+}
+
+// 每种造型自己的装饰
+function drawSkinDetail(c) {
+  const R = body.R;
+  c.lineCap = 'round';
+  if (state.skin === 'bread') {                 // 面包：顶部三道割口
+    c.lineWidth = R * 0.085; c.strokeStyle = '#fff1c9';
+    for (const x of [-0.4, 0, 0.4]) {
+      const a = mapPoint(x - 0.07, -0.66, T0), b = mapPoint(x + 0.07, -0.34, T1);
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+  } else if (state.skin === 'dango') {          // 团子：顶上的粉色淋面 + 彩色糖针
+    c.beginPath();
+    for (let i = 0; i <= 12; i++) {
+      const p = mapPoint(-1.2 + i * 0.2, -0.2 + Math.sin(i * 1.9) * 0.07, T0);
+      if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y);
+    }
+    const tr = mapPoint(1.3, -1.4, T1), tl = mapPoint(-1.3, -1.4, T2);
+    c.lineTo(tr.x, tr.y); c.lineTo(tl.x, tl.y); c.closePath();
+    c.fillStyle = '#ffb7c9'; c.fill();
+    const sprinkles = [[-0.3, -0.6, '#fff', 0.5], [0.1, -0.74, '#ffe27a', -0.4], [0.38, -0.48, '#9fe0d0', 0.9], [-0.05, -0.45, '#fff', -0.8]];
+    for (const [x, y, col, r] of sprinkles) {
+      local(c, x, y, () => {
+        c.strokeStyle = col; c.lineWidth = 0.035; c.rotate(r);   // local() 里的长度单位是“半径”，不要乘 R
+        c.beginPath(); c.moveTo(-0.05, 0); c.lineTo(0.05, 0); c.stroke();
+      });
+    }
+  } else {                                      // 饼干：巧克力豆
+    c.fillStyle = '#6b4226';
+    const chips = [[-0.5, -0.42, 0.09], [0.05, -0.64, 0.08], [0.52, -0.34, 0.1], [-0.1, -0.34, 0.07],
+                   [-0.64, 0.24, 0.085], [0.44, 0.42, 0.09], [0.02, 0.64, 0.08], [0.72, 0.02, 0.06]];
+    chips.forEach(([x, y, r], i) => local(c, x, y, () => {
+      c.beginPath(); c.ellipse(0, 0, r, r * 0.8, i, 0, TAU); c.fill();
+    }));
+  }
+}
+
+/* ---------- 裂纹：每局随机生成，脆度越高出现得越多、越长 ---------- */
+let cracks = [];
+function makeCracks() {
+  cracks = [];
+  const total = 16;
+  for (let j = 0; j < total; j++) {
+    // 从轮廓附近出发，朝身体内部随机游走
+    const a = rand(0, TAU), r0 = rand(0.7, 1.05);
+    let x = Math.cos(a) * r0, y = Math.sin(a) * r0, dir = a + Math.PI + rand(-0.7, 0.7);
+    const pts = [[x, y]], n = 3 + (Math.random() * 4 | 0);
+    for (let k = 0; k < n; k++) {
+      dir += rand(-0.8, 0.8);
+      x += Math.cos(dir) * rand(0.09, 0.17); y += Math.sin(dir) * rand(0.09, 0.17);
+      pts.push([x, y]);
+    }
+    cracks.push({ at: 0.1 + 0.8 * j / (total - 1), pts });   // at：脆度达到多少时出现
+  }
+}
+function drawCracks(c) {
+  const p = state.crisp / 100, R = body.R;
+  if (p <= 0) return;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const cr of cracks) {
+    if (p < cr.at) continue;
+    const count = Math.max(2, Math.ceil(cr.pts.length * clamp((p - cr.at) / 0.1, 0, 1)));  // 刚出现时先长一小段
+    c.beginPath();
+    for (let i = 0; i < count; i++) {
+      const q = mapPoint(cr.pts[i][0], cr.pts[i][1], T0);
+      if (i) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y);
+    }
+    c.lineWidth = R * 0.022; c.strokeStyle = 'rgba(120, 70, 40, .8)'; c.stroke();
+    c.save();                                     // 旁边再叠一条浅色线，看起来像裂开的缝
+    c.translate(R * 0.012, R * 0.012);
+    c.lineWidth = R * 0.01; c.strokeStyle = 'rgba(255, 255, 255, .55)'; c.stroke();
+    c.restore();
+  }
+}
+
+/* ---------- 表情 ---------- */
+function drawFace(c, mood) {
+  const ink = '#5a3a2a';
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const side of [-1, 1]) {
+    local(c, 0.34 * side, -0.02, () => {          // 眼睛
+      c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 0.032;
+      if (mood === 'squeeze') {                   // > <
+        c.beginPath(); c.moveTo(side * 0.085, -0.075); c.lineTo(-side * 0.07, 0); c.lineTo(side * 0.085, 0.075); c.stroke();
+      } else if (mood === 'dizzy') {              // × ×
+        c.beginPath(); c.moveTo(-0.07, -0.07); c.lineTo(0.07, 0.07); c.moveTo(0.07, -0.07); c.lineTo(-0.07, 0.07); c.stroke();
+      } else {                                    // 圆眼睛，会眨眼
+        c.save(); c.scale(1, state.blink > 0 ? 0.12 : mood === 'worry' ? 1.1 : 1);
+        c.beginPath(); c.arc(0, 0, 0.085, 0, TAU); c.fill();
+        c.fillStyle = '#fff';
+        c.beginPath(); c.arc(-0.028, -0.03, 0.03, 0, TAU); c.fill();
+        c.beginPath(); c.arc(0.032, 0.032, 0.013, 0, TAU); c.fill();
+        c.restore();
+        if (mood === 'worry') {                   // 担心的小眉毛
+          c.beginPath(); c.moveTo(-side * 0.1, -0.25); c.lineTo(side * 0.1, -0.19); c.stroke();
+        }
+      }
+    });
+    local(c, 0.57 * side, 0.17, () => {           // 腮红
+      c.fillStyle = 'rgba(255, 130, 150, .45)';
+      c.beginPath(); c.ellipse(0, 0, 0.11, 0.065, 0, 0, TAU); c.fill();
+    });
+  }
+  local(c, 0, 0.17, () => {                       // 嘴
+    c.strokeStyle = ink; c.lineWidth = 0.032;
+    if (mood === 'squeeze') {                     // 憋着气的小圆嘴
+      c.fillStyle = '#b4533f'; c.beginPath(); c.ellipse(0, 0.02, 0.05, 0.06, 0, 0, TAU); c.fill();
+    } else if (mood === 'dizzy') {                // 张大嘴
+      c.fillStyle = '#b4533f'; c.beginPath(); c.ellipse(0, 0.03, 0.075, 0.09, 0, 0, TAU); c.fill();
+    } else if (mood === 'worry') {                // 紧张得发抖
+      c.beginPath(); c.moveTo(-0.1, 0.02);
+      for (let i = 1; i <= 4; i++) c.lineTo(-0.1 + i * 0.05, i % 2 ? -0.01 : 0.05);
+      c.stroke();
+    } else {                                      // 微笑
+      c.beginPath(); c.arc(0, -0.03, 0.095, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    }
+  });
+  if (mood === 'worry') {
+    local(c, 0.66, -0.3, () => {                  // 额角的小汗珠
+      c.fillStyle = 'rgba(150, 215, 255, .9)';
+      c.beginPath(); c.moveTo(0, -0.08);
+      c.quadraticCurveTo(0.07, 0.03, 0, 0.06); c.quadraticCurveTo(-0.07, 0.03, 0, -0.08); c.fill();
+    });
+  }
+}
+const faceMood = () => state.phase === 'broken' ? 'dizzy' : pointers.size ? 'squeeze' : state.crisp >= 60 ? 'worry' : 'happy';
+
+/* ==========================================================
+ * 7. 特效：粒子（碎屑 / 星星 / 粉尘）、飘字、碎片
+ * ========================================================== */
+const particles = [], popups = [], fragments = [];
+
+// kind：crumb 碎屑（会下落）、spark 星星（闪烁）、dust 粉尘（扩散变淡）
+function addParticles(x, y, n, kind) {
+  const s = SKINS[state.skin];
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), sp = rand(60, 260);
+    const base = { kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: rand(0, TAU), vr: 0, life: 0 };
+    if (kind === 'crumb') {
+      particles.push({ ...base, vy: base.vy - 160, g: 1, r: rand(2.5, 6), vr: rand(-10, 10), max: rand(0.5, 0.9),
+        color: [s.light, s.dark, s.inner][Math.random() * 3 | 0] });
+    } else if (kind === 'spark') {
+      particles.push({ ...base, vx: base.vx * 1.6, vy: base.vy * 1.6, g: 0.15, r: rand(5, 12), vr: rand(-4, 4), max: rand(0.5, 1),
+        color: ['#fff', '#ffe27a', '#ffb7c9'][Math.random() * 3 | 0] });
+    } else {
+      particles.push({ ...base, vx: base.vx * 0.5, vy: base.vy * 0.5, g: -0.05, r: rand(10, 22), max: rand(0.5, 0.9), color: '#fff' });
+    }
+  }
+}
+
+function updateEffects(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life += dt;
+    if (p.life >= p.max) { particles.splice(i, 1); continue; }
+    p.vy += CONFIG.gravity * p.g * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+  }
+  for (let i = popups.length - 1; i >= 0; i--) {
+    popups[i].life += dt;
+    if (popups[i].life >= popups[i].max) popups.splice(i, 1);
+  }
+  for (let i = fragments.length - 1; i >= 0; i--) {
+    const f = fragments[i];
+    f.life += dt;
+    if (f.life >= f.max) { fragments.splice(i, 1); continue; }
+    f.vy += CONFIG.gravity * dt;
+    f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+  }
+}
+
+function drawEffects(c) {
+  // 碎片：每块都带着“遗照”里属于自己的那一小块
+  for (const f of fragments) {
+    c.save();
+    c.globalAlpha = clamp((1 - f.life / f.max) / 0.3, 0, 1);      // 最后 30% 时间淡出
+    c.translate(f.x, f.y); c.rotate(f.rot);
+    c.beginPath();
+    f.verts.forEach((v, i) => { if (i) c.lineTo(v.x, v.y); else c.moveTo(v.x, v.y); });
+    c.closePath();
+    c.lineWidth = body.R * 0.05; c.strokeStyle = f.inner; c.stroke();   // 断面露出的软内芯
+    c.save(); c.clip();
+    c.drawImage(snapshot, -f.ox, -f.oy, W, H);
+    c.restore();
+    c.restore();
+  }
+  // 粒子
+  for (const p of particles) {
+    const t = p.life / p.max;
+    c.save();
+    c.translate(p.x, p.y); c.rotate(p.rot); c.fillStyle = p.color;
+    c.globalAlpha = 1 - t * t;
+    if (p.kind === 'crumb') {
+      c.beginPath(); c.ellipse(0, 0, p.r, p.r * 0.65, 0, 0, TAU); c.fill();
+    } else if (p.kind === 'spark') {                               // 四角星
+      const r = p.r * (1 - t * 0.5), q = r * 0.3;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, rr = i % 2 ? q : r;
+        c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      c.closePath(); c.fill();
+    } else {                                                       // 粉尘
+      c.globalAlpha = (1 - t) * 0.5;
+      c.beginPath(); c.arc(0, 0, p.r * (1 + t * 1.2), 0, TAU); c.fill();
+    }
+    c.restore();
+  }
+  // 飘字：先放大弹出，再上浮淡出
+  for (const p of popups) {
+    const t = p.life / p.max, pop = 1 + Math.sin(Math.min(1, t * 4) * Math.PI) * 0.35;
+    c.save();
+    c.globalAlpha = clamp((1 - t) / 0.4, 0, 1);
+    c.translate(p.x, p.y - t * 70); c.scale(pop, pop);
+    c.font = `800 ${p.size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round'; c.lineWidth = p.size * 0.16; c.strokeStyle = p.color; c.strokeText(p.text, 0, 0);
+    c.fillStyle = '#fff'; c.fillText(p.text, 0, 0);
+    c.restore();
+  }
+}
+
+/* ---------- 切碎片：在归一化坐标里把身体轮廓切成若干凸多边形 ---------- */
+const centroid = poly => {
+  let x = 0, y = 0;
+  for (const p of poly) { x += p[0]; y += p[1]; }
+  return [x / poly.length, y / poly.length];
+};
+function polyArea(poly) {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; s += p[0] * q[1] - q[0] * p[1]; }
+  return Math.abs(s) / 2;
+}
+// 用一条过点 (ox, oy)、方向为 ang 的直线，把凸多边形切成两半
+function splitPoly(poly, ox, oy, ang) {
+  const nx = -Math.sin(ang), ny = Math.cos(ang);
+  const A = [], B = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const dp = (p[0] - ox) * nx + (p[1] - oy) * ny, dq = (q[0] - ox) * nx + (q[1] - oy) * ny;
+    if (dp >= 0) A.push(p); else B.push(p);
+    if ((dp >= 0) !== (dq >= 0)) {                 // 这条边被直线穿过，求交点
+      const t = dp / (dp - dq);
+      const hit = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      A.push(hit); B.push(hit);
+    }
+  }
+  return [A, B];
+}
+function makeShards(hit) {
+  // 第一轮：从按压点向四周放射的 3 条裂线 → 约 6 大块
+  let pieces = [body.rest.map(p => [p.x, p.y])];
+  const base = rand(0, Math.PI);
+  for (let k = 0; k < 3; k++) {
+    const ox = hit.x + rand(-0.04, 0.04), oy = hit.y + rand(-0.04, 0.04);
+    const ang = base + k * Math.PI / 3 + rand(-0.25, 0.25);
+    pieces = pieces.flatMap(p => splitPoly(p, ox, oy, ang));
+  }
+  // 第二轮：每一大块再各自碎成 2~4 小块
+  const out = [];
+  for (const piece of pieces) {
+    const n = 2 + (Math.random() * 3 | 0);
+    let cur = [piece];
+    for (let k = 0; k < n - 1; k++) {
+      const [cx, cy] = centroid(cur[0]);
+      const ox = cx + rand(-0.05, 0.05), oy = cy + rand(-0.05, 0.05), ang = rand(0, Math.PI);
+      cur = cur.flatMap(q => splitPoly(q, ox, oy, ang));
+    }
+    out.push(...cur);
+  }
+  return out.filter(p => p.length >= 3 && polyArea(p) > 0.003);
+}
+
+/* ---------- 碎裂 ---------- */
+function shatter(x, y) {
+  state.phase = 'broken';
+  pointers.clear();
+  Sound.shatter();
+  state.shake = 1; state.flash = 1;
+
+  // 1) 拍下碎裂前的样子
+  snapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  snapCtx.clearRect(0, 0, W, H);
+  drawSquishy(snapCtx, 'dizzy');
+
+  // 2) 以按压点为中心切出碎片，映射到屏幕并向外弹射
+  const hit = toNormalized(x, y), s = SKINS[state.skin];
+  for (const poly of makeShards(hit)) {
+    const vs = poly.map(([nx, ny]) => mapPoint(nx, ny, { x: 0, y: 0 }));
+    const mx = vs.reduce((sum, v) => sum + v.x, 0) / vs.length;
+    const my = vs.reduce((sum, v) => sum + v.y, 0) / vs.length;
+    const a = Math.atan2(my - y, mx - x) + rand(-0.4, 0.4), sp = rand(200, 520);
+    fragments.push({
+      x: mx, y: my, ox: mx, oy: my,                     // ox/oy：这块碎片在“遗照”里的位置
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(120, 380),
+      rot: 0, vr: rand(-9, 9), life: 0, max: rand(1.5, 2.1), inner: s.inner,
+      verts: vs.map(v => ({ x: v.x - mx, y: v.y - my })),
+    });
+  }
+
+  // 3) 粒子和“咔嚓！”飘字
+  addParticles(x, y, 26, 'crumb');
+  addParticles(x, y, 14, 'spark');
+  addParticles(x, y, 8, 'dust');
+  popups.push({ x: body.cx, y: body.cy - body.R * 0.9, text: '咔嚓！', color: '#f27c9c', size: Math.round(body.R * 0.42), life: 0, max: 1.1 });
+
+  // 4) 更新最高分，稍后弹出结算
+  state.isNewRecord = state.score > state.best;
+  if (state.isNewRecord) { state.best = state.score; saveBest(state.best); }
+  updateHud();
+  setTimeout(showResult, CONFIG.resultDelay);
+}
+
+/* ==========================================================
+ * 8. 玩法：捏压、计分、结算、重开
+ * ========================================================== */
+// 一次捏压：加分、加脆度、给反馈。x, y 是按下的位置
+function squeeze(x, y) {
+  if (state.phase !== 'playing') return;
+
+  // 连击：短时间内连续捏，倍率会升高
+  state.combo = state.comboTimer > 0 ? state.combo + 1 : 1;
+  state.comboTimer = CONFIG.comboWindow;
+  const mult = Math.min(CONFIG.comboMax, 1 + Math.floor((state.combo - 1) / CONFIG.comboEvery));
+  state.score += mult;
+
+  const before = state.crisp;
+  state.crisp = Math.min(100, state.crisp + CONFIG.crispPerSqueeze);
+
+  // 反馈：音效、变形、飘字；脆度高时还会掉渣
+  Sound.squish(state.crisp);
+  kick(x, y);
+  popups.push({
+    x: x + rand(-0.35, 0.35) * body.R, y: y - body.R * 0.3, text: '+' + mult,
+    color: mult > 1 ? '#f27c9c' : '#d9742b', size: Math.round(body.R * (mult > 1 ? 0.34 : 0.26)), life: 0, max: 0.8,
+  });
+  if (state.crisp >= 45) addParticles(x, y, 2 + (state.crisp / 25 | 0), 'crumb');
+  if (state.crisp < 100 && Math.floor(before / 25) !== Math.floor(state.crisp / 25)) Sound.crack();   // 每 25 点裂一次
+  ui.hint.classList.add('gone');
+
+  updateHud();
+  if (state.crisp >= 100) shatter(x, y);
+}
+
+function updateHud() {
+  const p = state.crisp / 100;
+  ui.score.textContent = state.score;
+  ui.best.textContent = state.best;
+  ui.crispFill.style.width = state.crisp + '%';
+  ui.crispFill.style.backgroundColor = `hsl(${42 - p * 36}, 100%, ${74 - p * 12}%)`;   // 越脆越红
+  ui.crispText.textContent = Math.round(state.crisp);
+  ui.crispCard.classList.toggle('danger', state.crisp >= 75 && state.phase === 'playing');
+}
+
+function showResult() {
+  if (state.phase !== 'broken') return;
+  ui.finalScore.textContent = state.score;
+  ui.finalBest.textContent = state.best;
+  ui.record.hidden = !state.isNewRecord;
+  ui.overlay.classList.add('show');
+  ui.restart.focus({ preventScroll: true });
+}
+
+function resetRound() {
+  Object.assign(state, { phase: 'playing', score: 0, crisp: 0, combo: 0, comboTimer: 0, spawn: 0, isNewRecord: false });
+  pointers.clear();
+  fragments.length = 0;
+  Object.assign(body, { offX: 0, offY: 0, offVX: 0, offVY: 0, press: 0, pressV: 0 });
+  body.pts.forEach(p => { p.x = body.cx; p.y = body.cy; p.vx = p.vy = 0; });   // 新捏捏从中心“长”出来
+  makeCracks();
+  updateHud();
+}
+
+/* ==========================================================
+ * 9. 输入：Pointer Events 同时支持鼠标和触屏（也支持多指）
+ * ========================================================== */
+const stagePos = e => {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+};
+
+canvas.addEventListener('pointerdown', e => {
+  if (state.phase !== 'playing') return;
+  Sound.unlock();
+  e.preventDefault();
+  const p = stagePos(e);
+  if (!hitTest(p.x, p.y)) return;                     // 没按到捏捏
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 个别浏览器不支持，忽略 */ }
+  pointers.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, dx: 0, dy: 0, hold: 0, moved: 0 });
+  squeeze(p.x, p.y);                                  // 点一下：算一次捏压
+});
+
+canvas.addEventListener('pointermove', e => {
+  const ptr = pointers.get(e.pointerId);
+  if (!ptr) return;
+  const p = stagePos(e), max = body.R * CONFIG.maxDrag;
+  const step = Math.hypot(p.x - ptr.x, p.y - ptr.y);
+  ptr.x = p.x; ptr.y = p.y;
+  ptr.dx = clamp(p.x - ptr.sx, -max, max);            // 相对按下位置的拖动量（限制最大距离）
+  ptr.dy = clamp(p.y - ptr.sy, -max, max);
+  if (state.phase !== 'playing' || !hitTest(p.x, p.y)) return;
+  ptr.moved += step;                                  // 在捏捏身上拖动：每拖够一段算一次捏压
+  if (ptr.moved >= CONFIG.dragStep) { ptr.moved = 0; squeeze(p.x, p.y); }
+});
+
+function onPointerEnd(e) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (state.phase === 'playing' && !pointers.size) Sound.boing();   // 松手回弹音
+}
+canvas.addEventListener('pointerup', onPointerEnd);
+canvas.addEventListener('pointercancel', onPointerEnd);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// 键盘：空格键 = 在中心附近捏一下
+window.addEventListener('keydown', e => {
+  const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
+  if (e.code !== 'Space' || e.repeat || onButton || state.phase !== 'playing') return;
+  e.preventDefault();
+  Sound.unlock();
+  squeeze(body.cx + rand(-0.3, 0.3) * body.R, body.cy + rand(-0.3, 0.3) * body.R);
+});
+
+// 造型切换：只换外观，不影响当前得分和脆度
+ui.skins.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-skin]');
+  if (!btn || btn.dataset.skin === state.skin) return;
+  state.skin = btn.dataset.skin;
+  buildRest();                                        // 轮廓会平滑地变成新造型
+  ui.skins.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+  body.pressV += 5;                                   // 换造型时弹一下
+  Sound.click();
+});
+
+let muted = false;
+ui.mute.addEventListener('click', () => {
+  muted = !muted;
+  Sound.setMuted(muted);
+  ui.mute.textContent = muted ? '🔇' : '🔊';
+  Sound.click();
+});
+
+ui.restart.addEventListener('click', () => {
+  ui.overlay.classList.remove('show');
+  ui.restart.blur();
+  resetRound();
+  Sound.click();
+});
+
+/* ==========================================================
+ * 10. 主循环：每秒约 60 次，更新物理 → 绘制
+ * ========================================================== */
+function update(dt) {
+  state.time += dt;
+  state.spawn = Math.min(1, state.spawn + dt / 0.7);
+  state.shake = Math.max(0, state.shake - dt * 2.2);
+  state.flash = Math.max(0, state.flash - dt * 3.5);
+  state.blink = Math.max(0, state.blink - dt);
+  state.nextBlink -= dt;
+  if (state.nextBlink <= 0) { state.blink = 0.14; state.nextBlink = rand(2, 5); }   // 眨眼
+  if (state.comboTimer > 0) { state.comboTimer -= dt; if (state.comboTimer <= 0) state.combo = 0; }
+
+  if (state.phase === 'playing') {
+    // 长按：按住不放，每隔一小会儿算一次捏压
+    pointers.forEach(p => {
+      p.hold += dt;
+      if (p.hold >= CONFIG.longPressInterval) { p.hold -= CONFIG.longPressInterval; squeeze(p.x, p.y); }
+    });
+    updateBody(dt);
+  }
+  updateEffects(dt);
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (state.shake > 0) {                              // 震屏
+    const m = state.shake * state.shake * 14;
+    ctx.translate(rand(-m, m), rand(-m, m));
+  }
+  if (state.phase === 'playing') { drawShadow(ctx); drawSquishy(ctx, faceMood()); }
+  drawEffects(ctx);
+  ctx.restore();
+  if (state.flash > 0) {                              // 闪白
+    ctx.fillStyle = `rgba(255, 255, 255, ${state.flash * 0.55})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+let lastTime = performance.now();
+function frame(now) {
+  // 限制步长：切回标签页时不会“炸”；第一帧的时间戳可能比启动时还早，所以下限为 0
+  const dt = clamp((now - lastTime) / 1000, 0, 0.033);
+  lastTime = now;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ==========================================================
+ * 11. 启动
+ * ========================================================== */
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = snapshot.width = Math.round(W * dpr);
+  canvas.height = snapshot.height = Math.round(H * dpr);
+  body.R = Math.max(60, Math.min(W, H) * 0.25);
+  body.cx = W / 2; body.cy = H * 0.48;
+  body.pts.forEach((p, i) => { p.x = body.cx + body.rest[i].x * body.R; p.y = body.cy + body.rest[i].y * body.R; p.vx = p.vy = 0; });
+}
+window.addEventListener('resize', resize);
+
+function init() {
+  buildRest();
+  for (let i = 0; i < CONFIG.points; i++) {
+    body.pts.push({ x: 0, y: 0, vx: 0, vy: 0 });
+    body.targets.push({ x: 0, y: 0 });
+  }
+  resize();
+  resetRound();
+  requestAnimationFrame(frame);
+}
+init();
+})();
+</script>
+</body>
+</html>
